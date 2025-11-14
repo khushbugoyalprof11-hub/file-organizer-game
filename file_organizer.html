@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Digital File Manager Sandbox</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fc;
+        }
+        .file-item {
+            cursor: grab;
+            transition: all 0.2s;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .file-item:active {
+            cursor: grabbing;
+            opacity: 0.8;
+            transform: scale(1.05);
+        }
+        .dropzone {
+            min-height: 100px;
+            border: 2px dashed #a5b4fc; /* Tailwind indigo-300 */
+            transition: background-color 0.3s;
+        }
+        .dropzone.drag-over {
+            background-color: #e0e7ff; /* Tailwind indigo-100 */
+            border-color: #6366f1; /* Tailwind indigo-500 */
+            transform: scale(1.02);
+        }
+        .folder-icon {
+            display: inline-block;
+            width: 32px;
+            height: 32px;
+            /* Simple SVG folder icon */
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23fbbf24'%3E%3Cpath d='M10 4H4c-1.11 0-2 .89-2 2v12c0 1.09.9 2 2 2h16c1.11 0 2-.91 2-2V8c0-1.11-.9-2-2-2h-8l-2-2z'/%3E%3C/svg%3E");
+            background-size: contain;
+            background-repeat: no-repeat;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="message-box" class="fixed top-0 left-1/2 -translate-x-1/2 mt-4 p-4 rounded-lg shadow-xl text-white font-semibold hidden z-50 transition-all duration-300 ease-out" role="alert"></div>
+
+    <h1 class="text-3xl font-bold text-gray-800 mb-6 border-b-2 border-indigo-200 pb-2">📂 Digital File Organizer Challenge</h1>
+    <p class="text-gray-600 mb-8">Drag each **File** into its corresponding **Folder** based on its content type (indicated by the file extension).</p>
+
+    <!-- Main Grid Layout -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        
+        <!-- Column 1: Unsorted Files -->
+        <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-lg">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4 flex items-center">
+                <span class="mr-2">📁</span> Unsorted Files
+            </h2>
+            <div id="unsorted-files" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                <!-- Files will be dynamically inserted here -->
+            </div>
+        </div>
+
+        <!-- Column 2: Status and Actions -->
+        <div class="bg-white p-6 rounded-xl shadow-lg flex flex-col space-y-4">
+            <h2 class="text-xl font-semibold text-gray-700 mb-2">Status</h2>
+            <div id="stats" class="text-sm space-y-1">
+                <p>Total Files: <span id="total-count" class="font-bold text-indigo-600">0</span></p>
+                <p>Files Remaining: <span id="remaining-count" class="font-bold text-red-500">0</span></p>
+            </div>
+            
+            <button id="check-button" onclick="checkOrganization()" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-4 rounded-lg transition duration-150 shadow-md hover:shadow-lg disabled:opacity-50" disabled>
+                Check Organization
+            </button>
+            <button id="reset-button" onclick="initGame()" class="w-full bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg transition duration-150 shadow-md hover:shadow-lg">
+                Reset Files
+            </button>
+        </div>
+
+    </div>
+
+    <!-- Dropzone Folders -->
+    <div class="mt-8 bg-gray-100 p-6 rounded-xl shadow-xl">
+        <h2 class="text-2xl font-bold text-indigo-700 mb-4">Target Folders (Dropzones)</h2>
+        <div id="dropzones-container" class="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <!-- Dropzones will be dynamically inserted here -->
+        </div>
+    </div>
+
+
+    <script>
+        const filesData = [
+            { id: 1, name: "First_Essay.docx", category: "School", icon: "📄" },
+            { id: 2, name: "Vacation_Pic.jpg", category: "Photos", icon: "📸" },
+            { id: 3, name: "Meeting_Notes.txt", category: "School", icon: "📝" },
+            { id: 4, name: "My_Favorite_Song.mp3", category: "Music", icon: "🎵" },
+            { id: 5, name: "Python_Script.py", category: "Code", icon: "💻" },
+            { id: 6, name: "Family_Reunion.png", category: "Photos", icon: "🖼️" },
+            { id: 7, name: "Final_Presentation.pptx", category: "School", icon: "📊" },
+            { id: 8, name: "New_Beat.wav", category: "Music", icon: "🎧" },
+            { id: 9, name: "Web_Style.css", category: "Code", icon: "CSS" },
+            { id: 10, name: "Tax_Form.pdf", category: "School", icon: "📋" },
+            { id: 11, name: "Sunset_View.gif", category: "Photos", icon: "🌅" },
+            { id: 12, name: "Game_Loop.js", category: "Code", icon: "JS" },
+        ];
+
+        const foldersData = [
+            { name: "School", label: "School Work (Documents & Assignments)" },
+            { name: "Photos", label: "Photos & Images" },
+            { name: "Music", label: "Music & Audio Files" },
+            { name: "Code", label: "Code & Programming Files" },
+        ];
+
+        let currentFiles = [];
+
+        // Utility function for message box
+        function showMessage(message, type = 'success') {
+            const box = document.getElementById('message-box');
+            let bgColor = 'bg-green-500';
+            if (type === 'error') bgColor = 'bg-red-500';
+            if (type === 'info') bgColor = 'bg-blue-500';
+
+            box.textContent = message;
+            box.className = `fixed top-0 left-1/2 -translate-x-1/2 mt-4 p-4 rounded-lg shadow-xl text-white font-semibold z-50 transition-all duration-300 ease-out ${bgColor}`;
+            box.style.display = 'block';
+
+            setTimeout(() => {
+                box.style.opacity = '0';
+                setTimeout(() => {
+                    box.style.display = 'none';
+                    box.style.opacity = '1'; // Reset opacity for next message
+                }, 300);
+            }, 3000);
+        }
+
+        // --- Drag and Drop Logic ---
+
+        function drag(ev) {
+            ev.dataTransfer.setData("text", ev.target.id);
+            ev.target.classList.add('opacity-50');
+        }
+
+        function allowDrop(ev) {
+            ev.preventDefault();
+            const draggableId = ev.dataTransfer.getData("text");
+            const draggableElement = document.getElementById(draggableId);
+            const targetCategory = ev.currentTarget.dataset.category;
+
+            // Only allow drops if the file exists and is not already correctly placed (though it shouldn't be here)
+            if (draggableElement && draggableElement.dataset.category) {
+                 ev.currentTarget.classList.add('drag-over');
+            }
+        }
+        
+        function dragLeave(ev) {
+             ev.currentTarget.classList.remove('drag-over');
+        }
+
+        function drop(ev) {
+            ev.preventDefault();
+            ev.currentTarget.classList.remove('drag-over');
+            const data = ev.dataTransfer.getData("text");
+            const fileElement = document.getElementById(data);
+            const targetFolder = ev.currentTarget;
+            
+            if (fileElement) {
+                fileElement.classList.remove('opacity-50');
+                
+                // Add file to the folder's display area
+                targetFolder.querySelector('.folder-contents').appendChild(fileElement);
+                
+                // Update file status (used for checking)
+                fileElement.dataset.dropped = 'true';
+                fileElement.dataset.droppedCategory = targetFolder.dataset.category;
+                
+                updateStats();
+            }
+        }
+
+        // --- Game Setup and Update ---
+
+        function updateStats() {
+            const remaining = document.getElementById('unsorted-files').children.length;
+            document.getElementById('total-count').textContent = filesData.length;
+            document.getElementById('remaining-count').textContent = remaining;
+
+            // Check if all files are placed
+            const totalDropped = filesData.length - remaining;
+            document.getElementById('check-button').disabled = (totalDropped !== filesData.length);
+            
+            if (remaining === 0) {
+                 showMessage("All files placed! Click 'Check Organization' to see your score.", 'info');
+            }
+        }
+
+        function renderFile(file) {
+            let iconText = file.icon;
+            let bgColor = 'bg-blue-500';
+            
+            if (file.category === 'Photos') bgColor = 'bg-purple-500';
+            if (file.category === 'Music') bgColor = 'bg-red-500';
+            if (file.category === 'Code') bgColor = 'bg-gray-700';
+
+            const fileElement = document.createElement('div');
+            fileElement.id = `file-${file.id}`;
+            fileElement.setAttribute('draggable', true);
+            fileElement.setAttribute('ondragstart', 'drag(event)');
+            fileElement.dataset.category = file.category; // Store correct category
+            fileElement.dataset.dropped = 'false';
+            
+            fileElement.className = `file-item ${bgColor} text-white p-2 rounded-lg text-xs flex flex-col items-center text-center`;
+            fileElement.innerHTML = `
+                <div class="text-2xl mb-1">${iconText}</div>
+                <div class="font-medium">${file.name}</div>
+            `;
+            return fileElement;
+        }
+
+        function renderFolder(folder) {
+            const folderElement = document.createElement('div');
+            folderElement.id = `folder-${folder.name}`;
+            folderElement.dataset.category = folder.name; // Store category name
+            folderElement.setAttribute('ondrop', 'drop(event)');
+            folderElement.setAttribute('ondragover', 'allowDrop(event)');
+            folderElement.setAttribute('ondragleave', 'dragLeave(event)');
+            
+            folderElement.className = 'dropzone p-3 rounded-lg bg-white shadow-inner';
+            folderElement.innerHTML = `
+                <div class="flex items-center mb-2">
+                    <span class="folder-icon mr-2"></span>
+                    <span class="font-bold text-indigo-700">${folder.label}</span>
+                </div>
+                <div class="folder-contents min-h-[50px] flex flex-wrap gap-2 items-start content-start border-t border-gray-200 pt-2">
+                    <!-- Dropped files go here -->
+                </div>
+            `;
+            return folderElement;
+        }
+
+        function initGame() {
+            const unsortedContainer = document.getElementById('unsorted-files');
+            const dropzonesContainer = document.getElementById('dropzones-container');
+            
+            unsortedContainer.innerHTML = '';
+            dropzonesContainer.innerHTML = '';
+            currentFiles = [...filesData]; // Reset files
+
+            // 1. Render Files
+            currentFiles.forEach(file => {
+                unsortedContainer.appendChild(renderFile(file));
+            });
+
+            // 2. Render Folders
+            foldersData.forEach(folder => {
+                dropzonesContainer.appendChild(renderFolder(folder));
+            });
+            
+            updateStats();
+            document.getElementById('check-button').disabled = true;
+            document.getElementById('check-button').classList.remove('bg-red-500', 'bg-green-500');
+            document.getElementById('check-button').classList.add('bg-green-500');
+            document.getElementById('check-button').textContent = "Check Organization";
+
+            // Clear any previous messages
+            document.getElementById('message-box').style.display = 'none';
+        }
+
+        function checkOrganization() {
+            let correctCount = 0;
+            let incorrectCount = 0;
+            
+            currentFiles.forEach(file => {
+                const fileElement = document.getElementById(`file-${file.id}`);
+                
+                // If the file was dropped somewhere
+                if (fileElement.dataset.dropped === 'true') {
+                    if (file.category === fileElement.dataset.droppedCategory) {
+                        correctCount++;
+                        // Highlight correct files
+                        fileElement.classList.add('ring-4', 'ring-green-400');
+                    } else {
+                        incorrectCount++;
+                         // Highlight incorrect files
+                        fileElement.classList.add('ring-4', 'ring-red-400');
+                    }
+                }
+            });
+
+            let finalMessage = '';
+            if (incorrectCount === 0 && correctCount === filesData.length) {
+                finalMessage = "✅ Perfect Score! All files are in the correct folders. You are a digital organization expert!";
+                document.getElementById('check-button').classList.remove('bg-green-500');
+                document.getElementById('check-button').classList.add('bg-indigo-600');
+                document.getElementById('check-button').textContent = "Excellent!";
+            } else {
+                finalMessage = `⚠️ Nice try! You got ${correctCount} correct and ${incorrectCount} incorrect. Check the red highlighted files and try again after resetting!`;
+                document.getElementById('check-button').classList.remove('bg-green-500');
+                document.getElementById('check-button').classList.add('bg-red-500');
+                document.getElementById('check-button').textContent = "Try Again";
+            }
+            
+            showMessage(finalMessage, incorrectCount > 0 ? 'error' : 'success');
+            document.getElementById('check-button').disabled = true;
+        }
+
+        // Initialize the game when the page loads
+        window.onload = initGame;
+    </script>
+</body>
+</html>
